@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "limit-order-book-ofi-sim"
+version = "1.0.0"
+description = "Price-time priority Limit Order Book (LOB) matching engine, Order Flow Imbalance (OFI), Micro-Price, and Avellaneda-Stoikov market-making simulator with warm SVG depth reports."
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Kai Teng", email = "632125398@qq.com"}]
+requires-python = ">=3.10"
+
+[project.scripts]
+lob-sim = "lob_sim.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
