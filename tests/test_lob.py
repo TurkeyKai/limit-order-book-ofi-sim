@@ -37,17 +37,41 @@ class TestLOBSim(unittest.TestCase):
         self.assertTrue(lob.cancel(o3))
         self.assertIsNone(lob.best_bid())
 
-    def test_ofi_and_avellaneda_stoikov_inventory_skew(self) -> None:
-        # Bid price rises -> strongly positive OFI
-        ofi = compute_ofi((100.0, 50), (100.05, 60), (100.10, 50), (100.10, 50))
-        self.assertGreater(ofi, 0.0)
+    def test_fifo_time_priority_at_identical_price_level(self) -> None:
+        lob = LimitOrderBook()
+        first_id, _ = lob.add_limit("ASK", 100.10, 30)
+        second_id, _ = lob.add_limit("ASK", 100.10, 40)
+        _, fills = lob.add_limit("BID", 100.10, 50)
+        self.assertEqual(len(fills), 2)
+        self.assertEqual(fills[0].maker_id, first_id)
+        self.assertEqual(fills[0].qty, 30)
+        self.assertEqual(fills[1].maker_id, second_id)
+        self.assertEqual(fills[1].qty, 20)
+        self.assertEqual(lob.best_ask(), (100.10, 20))
 
-        # Positive inventory pushes reservation price below mid to encourage selling
+    def test_empty_book_and_cancel_unknown_order(self) -> None:
+        lob = LimitOrderBook()
+        self.assertIsNone(lob.best_bid())
+        self.assertIsNone(lob.best_ask())
+        self.assertIsNone(lob.mid_price())
+        self.assertFalse(lob.cancel(99999))
+
+    def test_ofi_positive_on_bid_surge_and_negative_on_ask_drop(self) -> None:
+        ofi_buy = compute_ofi((100.0, 50), (100.05, 60), (100.10, 50), (100.10, 50))
+        ofi_sell = compute_ofi((100.0, 50), (100.0, 50), (100.10, 50), (100.05, 60))
+        self.assertGreater(ofi_buy, 0.0)
+        self.assertLess(ofi_sell, 0.0)
+
+    def test_avellaneda_stoikov_inventory_skew_symmetry(self) -> None:
         r_long, b_long, a_long = avellaneda_stoikov_quotes(100.0, inventory=10, sigma=0.3)
         r_flat, _, _ = avellaneda_stoikov_quotes(100.0, inventory=0, sigma=0.3)
+        r_short, b_short, a_short = avellaneda_stoikov_quotes(100.0, inventory=-10, sigma=0.3)
         self.assertLess(r_long, r_flat)
+        self.assertGreater(r_short, r_flat)
         self.assertLess(b_long, a_long)
+        self.assertLess(b_short, a_short)
 
+    def test_market_making_simulation_and_warm_svg_report(self) -> None:
         res = run_market_making_sim(steps=120, seed=7)
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "lob.html"
