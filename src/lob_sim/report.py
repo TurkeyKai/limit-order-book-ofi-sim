@@ -30,7 +30,16 @@ def _pnl_svg(res: MarketMakingResult, width: int = 740, height: int = 230) -> st
     )
 
 
-def render_lob_report(res: MarketMakingResult, output_path: str | Path | None = None) -> str:
+def render_lob_report(
+    res: MarketMakingResult,
+    output_path: str | Path | None = None,
+    briefing: str | None = None,
+    used_lm_studio: bool = False,
+) -> str:
+    brief_html = ""
+    if briefing:
+        src = "Local LM Studio Live" if used_lm_studio else "Offline Deterministic Fallback"
+        brief_html = f'<section class="card"><h2>Microstructure Desk Memo ({src})</h2><pre style="white-space:pre-wrap;font-family:inherit;margin:0;">{briefing}</pre></section>'
     depth_rows = "".join(
         f"<tr><td style='color:#15803d;font-weight:700'>${b[0]:,.2f} ({b[1]})</td>"
         f"<td style='color:#b91c1c;font-weight:700'>${a[0]:,.2f} ({a[1]})</td></tr>"
@@ -77,6 +86,7 @@ def render_lob_report(res: MarketMakingResult, output_path: str | Path | None = 
       <h2>Final L2 Order Book Snapshot (Bid vs Ask Depth)</h2>
       <table><thead><tr><th>Bid Price (Qty)</th><th>Ask Price (Qty)</th></tr></thead><tbody>{depth_rows}</tbody></table>
     </section>
+    {brief_html}
   </div>
 </body>
 </html>
