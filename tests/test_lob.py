@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+import io
+import json
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest.mock import patch
 
 from lob_sim import (
     LimitOrderBook,
     avellaneda_stoikov_quotes,
     compute_ofi,
+    explain_lob_via_lm_studio,
     render_lob_report,
     run_market_making_sim,
 )
+from lob_sim.cli import main as cli_main
 
 
 class TestLOBSim(unittest.TestCase):
@@ -78,6 +84,31 @@ class TestLOBSim(unittest.TestCase):
             doc = render_lob_report(res, out)
             self.assertTrue(out.exists())
             self.assertIn("<svg", doc)
+
+    def test_lm_studio_offline_fallback(self) -> None:
+        res = run_market_making_sim(steps=80, seed=7)
+        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("offline")):
+            txt, live = explain_lob_via_lm_studio(res)
+        self.assertFalse(live)
+        self.assertIn("Offline Microstructure Desk Note", txt)
+
+    def test_lm_studio_live_mock(self) -> None:
+        res = run_market_making_sim(steps=80, seed=7)
+        class _R(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): return None
+        with patch("urllib.request.urlopen", return_value=_R(json.dumps({"choices": [{"message": {"content": "Inventory skew kept fills balanced."}}]}).encode())):
+            txt, live = explain_lob_via_lm_studio(res)
+        self.assertTrue(live)
+        self.assertIn("balanced", txt)
+
+    def test_cli_with_lm_studio_and_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "lob_cli.html"
+            with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("offline")):
+                rc = cli_main(["--steps", "80", "--lm-studio", "--report", str(out)])
+            self.assertEqual(rc, 0)
+            self.assertIn("Microstructure Desk Memo", out.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
